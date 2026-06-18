@@ -4,11 +4,11 @@ import { Button } from '../components/ui/button';
 import { Textarea } from '../components/ui/textarea';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
-import { Home, Save, Trash2, List, X, ChevronDown, ChevronUp } from 'lucide-react';
+import { Home, Save, Trash2, X, ChevronDown, ChevronUp, LayoutDashboard, FlaskConical, Play } from 'lucide-react';
 import CircuitCanvas from '../components/CircuitCanvas';
 import ComponentToolbar, { getNextCanvasPosition } from '../components/ComponentToolbar';
 import { CircuitComponent, Wire, ComponentType } from '../types/circuit';
-import { saveQuestion, getQuestionById } from '../utils/circuitStorage';
+import { saveQuestion, getQuestionById, getQuestions } from '../utils/circuitStorage';
 import { toast } from 'sonner';
 import { motion } from 'motion/react';
 
@@ -101,7 +101,24 @@ export default function BuilderMode() {
       correctCircuit: { components, wires },
     });
     toast.success(editingId ? 'Soal berhasil diperbarui!' : 'Soal berhasil disimpan!');
-    navigate('/questions');
+    navigate('/dashboard');
+  };
+
+  const handleTestLevel = () => {
+    // Save first, then open in test mode
+    if (!questionTitle.trim()) { toast.error('Masukkan judul soal dulu'); return; }
+    if (!questionText.trim()) { toast.error('Masukkan teks soal dulu'); return; }
+    if (components.length === 0) { toast.error('Tambahkan minimal satu komponen'); return; }
+    const id = editingId || `circuit-${Date.now()}`;
+    saveQuestion({
+      id,
+      title: questionTitle, questionText,
+      correctCircuit: { components, wires },
+    });
+    const allQ = getQuestions();
+    const idx = allQ.findIndex(q => q.id === id);
+    toast.success('Soal disimpan, membuka mode test...');
+    navigate(`/player?level=${idx >= 0 ? idx : 0}&test=true`);
   };
 
   const handleClear = () => {
@@ -134,11 +151,11 @@ export default function BuilderMode() {
             {editingId ? 'Edit Soal' : 'Mode Builder'}
           </motion.h1>
           <div className="flex gap-2">
-            <Button className="bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-700 rounded-2xl" onClick={() => navigate('/questions')}>
-              <List className="mr-2 h-4 w-4" />Daftar Soal
+            <Button className="bg-white hover:bg-gray-50 border-2 border-green-200 text-green-700 rounded-2xl" onClick={handleTestLevel}>
+              <FlaskConical className="mr-2 h-4 w-4" />Test Level
             </Button>
-            <Button className="bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-700 rounded-2xl" onClick={() => navigate('/menu')}>
-              <Home className="mr-2 h-4 w-4" />Menu
+            <Button className="bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-700 rounded-2xl" onClick={() => navigate('/dashboard')}>
+              <LayoutDashboard className="mr-2 h-4 w-4" />Dashboard
             </Button>
           </div>
         </div>
@@ -218,6 +235,9 @@ export default function BuilderMode() {
               <Button className="w-full bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 rounded-xl h-12" onClick={handleSave}>
                 <Save className="mr-2 h-4 w-4" />{editingId ? 'Perbarui Soal' : 'Simpan Soal'}
               </Button>
+              <Button className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-xl h-12" onClick={handleTestLevel}>
+                <FlaskConical className="mr-2 h-4 w-4" />Simpan & Test Level
+              </Button>
               <Button className="w-full rounded-xl h-12" variant="outline" onClick={handleClear}>
                 <Trash2 className="mr-2 h-4 w-4" />Bersihkan Canvas
               </Button>
@@ -236,11 +256,11 @@ export default function BuilderMode() {
           {editingId ? 'Edit Soal' : 'Mode Builder'}
         </h1>
         <div className="flex gap-2 shrink-0">
-          <Button size="sm" className="rounded-xl border-2 border-gray-200 bg-white text-gray-700" onClick={() => navigate('/questions')}>
-            <List className="h-4 w-4" />
+          <Button size="sm" className="rounded-xl border-2 border-green-200 bg-white text-green-700" onClick={handleTestLevel}>
+            <FlaskConical className="h-4 w-4" />
           </Button>
-          <Button size="sm" className="rounded-xl border-2 border-gray-200 bg-white text-gray-700" onClick={() => navigate('/menu')}>
-            <Home className="h-4 w-4" />
+          <Button size="sm" className="rounded-xl border-2 border-gray-200 bg-white text-gray-700" onClick={() => navigate('/dashboard')}>
+            <LayoutDashboard className="h-4 w-4" />
           </Button>
         </div>
       </div>

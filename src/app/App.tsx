@@ -5,6 +5,7 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 import { TouchBackend } from 'react-dnd-touch-backend';
 import { MultiBackend, TouchTransition, MouseTransition } from 'react-dnd-multi-backend';
 import { Toaster } from './components/ui/sonner';
+import { AuthProvider } from './context/AuthContext';
 
 const dndBackends = {
   backends: [
@@ -21,9 +22,11 @@ const dndBackends = {
 
 export default function App() {
   return (
-    <DndProvider backend={MultiBackend} options={dndBackends}>
-      <RouterProvider router={router} />
-      <Toaster />
-    </DndProvider>
+    <AuthProvider>
+      <DndProvider backend={MultiBackend} options={dndBackends}>
+        <RouterProvider router={router} />
+        <Toaster />
+      </DndProvider>
+    </AuthProvider>
   );
 }

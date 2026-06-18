@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Button } from '../components/ui/button';
-import { Home, RotateCcw, CheckCircle, XCircle, Wrench, X } from 'lucide-react';
+import { Home, RotateCcw, CheckCircle, XCircle, Wrench, X, Heart, Star, FlaskConical, LayoutDashboard } from 'lucide-react';
 import CircuitCanvas from '../components/CircuitCanvas';
 import ComponentToolbar, { getNextCanvasPosition } from '../components/ComponentToolbar';
 import { CircuitComponent, Wire, ComponentType, CircuitQuestion } from '../types/circuit';
 import { getQuestions } from '../utils/circuitStorage';
+import { useAuth } from '../context/AuthContext';
+import { recordLevelStart, recordLevelComplete, recordWrongAnswer, MAX_LIVES, MAX_STARS } from '../utils/playerStats';
 import { toast } from 'sonner';
 import { motion } from 'motion/react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
@@ -37,8 +39,11 @@ function sortedWireMultiset(wires: Wire[], comps: CircuitComponent[]) {
 
 export default function PlayerMode() {
   const navigate = useNavigate();
+  const { user, isBuilder } = useAuth();
   const [searchParams] = useSearchParams();
   const startLevel = parseInt(searchParams.get('level') || '0', 10);
+  const isTestMode = searchParams.get('test') === 'true';
+  const backRoute = isTestMode ? '/dashboard' : '/menu';
 
   const [questions, setQuestions] = useState<CircuitQuestion[]>([]);
   const [currentIdx, setCurrentIdx] = useState(startLevel);
@@ -49,12 +54,22 @@ export default function PlayerMode() {
   const [feedback, setFeedback] = useState<'correct' | 'incorrect' | null>(null);
   const [showDialog, setShowDialog] = useState(false);
   const [completedLevels, setCompletedLevels] = useState<Set<number>>(new Set());
+  const [lives, setLives] = useState(MAX_LIVES);
+  const [stars, setStars] = useState(MAX_STARS);
+  const [levelScore, setLevelScore] = useState(0);
 
   useEffect(() => {
     const qs = getQuestions();
     setQuestions(qs);
     const idx = Math.min(startLevel, Math.max(0, qs.length - 1));
-    if (qs.length > 0) { setCurrentIdx(idx); setCurrentQ(qs[idx]); }
+    if (qs.length > 0) {
+      setCurrentIdx(idx);
+      setCurrentQ(qs[idx]);
+      // Record level start (skip in test mode)
+      if (user && !isTestMode) {
+        recordLevelStart(user.id, user.username, user.displayName, qs[idx].id, qs[idx].title, idx);
+      }
+    }
   }, []);
 
   const handleAddComponent = (type: ComponentType, _x: number, _y: number) => {
@@ -95,6 +110,7 @@ export default function PlayerMode() {
   const handleReset = () => {
     setUserComponents([]); setUserWires([]);
     setSelectedComponent(null); setFeedback(null); setShowDialog(false);
+    setLives(MAX_LIVES); setStars(MAX_STARS); setLevelScore(0);
   };
 
   const checkAnswer = () => {
@@ -110,16 +126,37 @@ export default function PlayerMode() {
     if (compMatch && wireMatch) {
       setFeedback('correct');
       setCompletedLevels(prev => new Set(prev).add(currentIdx));
-      toast.success('Benar! 🎉');
+      let score = stars * 100;
+      if (user && currentQ && !isTestMode) {
+        score = recordLevelComplete(user.id, currentQ.id, stars);
+      }
+      setLevelScore(score);
+      toast.success(isTestMode ? 'Benar! Level berfungsi dengan baik ✓' : `Benar! 🎉 +${score} poin`);
     } else {
-      setFeedback('incorrect');
-      toast.error('Belum tepat, coba lagi!');
+      // Wrong answer: lose a life and a star
+      const newLives = Math.max(0, lives - 1);
+      const newStars = Math.max(0, stars - 1);
+      setLives(newLives);
+      setStars(newStars);
+      if (user && currentQ && !isTestMode) {
+        recordWrongAnswer(user.id, currentQ.id);
+      }
+      if (newLives <= 0) {
+        setFeedback('incorrect');
+        toast.error(isTestMode ? 'Nyawa habis! Level ini mungkin terlalu sulit, coba periksa kembali.' : 'Nyawa habis! Coba lagi dari awal.');
+      } else {
+        setFeedback('incorrect');
+        toast.error(`Salah! Sisa ${newLives} nyawa, ${newStars} bintang`);
+      }
     }
     setShowDialog(true);
   };
 
   const goToQuestion = (idx: number) => {
     setCurrentIdx(idx); setCurrentQ(questions[idx]); handleReset();
+    if (user && !isTestMode) {
+      recordLevelStart(user.id, user.username, user.displayName, questions[idx].id, questions[idx].title, idx);
+    }
   };
 
   const canGoNext = feedback === 'correct' || completedLevels.has(currentIdx);
@@ -166,14 +203,29 @@ export default function PlayerMode() {
           <DialogTitle className="text-2xl flex items-center gap-3">
             {feedback === 'correct'
               ? <><CheckCircle className="text-green-500 w-8 h-8" />Benar!</>
-              : <><XCircle className="text-red-500 w-8 h-8" />Belum Tepat</>}
+              : lives <= 0
+                ? <><XCircle className="text-red-500 w-8 h-8" />Game Over</>
+                : <><XCircle className="text-red-500 w-8 h-8" />Belum Tepat</>}
           </DialogTitle>
           <DialogDescription className="text-base">
             {feedback === 'correct'
-              ? `Level ${currentIdx + 1} selesai! Rangkaian kamu benar.`
-              : 'Periksa kembali jenis dan jumlah komponen serta koneksi kabelnya.'}
+              ? isTestMode
+                ? `Level ${currentIdx + 1} berfungsi dengan baik! Rangkaian sudah benar.`
+                : `Level ${currentIdx + 1} selesai! Kamu mendapat ${stars} bintang dan ${levelScore} poin.`
+              : lives <= 0
+                ? isTestMode
+                  ? 'Nyawa habis. Pertimbangkan untuk menyederhanakan level ini.'
+                  : 'Nyawa kamu habis! Reset dan coba lagi dari awal.'
+                : `Sisa ${lives} nyawa dan ${stars} bintang. Periksa kembali rangkaianmu.`}
           </DialogDescription>
         </DialogHeader>
+        {feedback === 'correct' && (
+          <div className="flex justify-center gap-1 py-2">
+            {[1, 2, 3].map(i => (
+              <Star key={i} className={`w-8 h-8 ${i <= stars ? 'text-yellow-400 fill-yellow-400' : 'text-gray-200'}`} />
+            ))}
+          </div>
+        )}
         <div className="space-y-3 mt-2">
           {feedback === 'correct' && !isLast && (
             <Button className="w-full h-12 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-2xl"
@@ -187,7 +239,13 @@ export default function PlayerMode() {
               <p className="text-purple-700 font-bold">Semua Level Selesai!</p>
             </div>
           )}
-          {feedback === 'incorrect' && (
+          {feedback === 'incorrect' && lives <= 0 && (
+            <Button className="w-full h-12 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-2xl"
+              onClick={() => { setShowDialog(false); goToQuestion(currentIdx); }}>
+              <RotateCcw className="mr-2 h-4 w-4" />Coba Lagi
+            </Button>
+          )}
+          {feedback === 'incorrect' && lives > 0 && (
             <div className="text-sm text-gray-600 bg-orange-50 rounded-xl p-3">
               <p className="font-medium mb-1">Petunjuk:</p>
               <ul className="list-disc list-inside space-y-0.5">
@@ -197,7 +255,7 @@ export default function PlayerMode() {
             </div>
           )}
           <Button className="w-full h-12 rounded-2xl" variant="outline" onClick={() => setShowDialog(false)}>
-            {feedback === 'correct' ? 'Tetap di Level Ini' : 'Coba Lagi'}
+            {feedback === 'correct' ? 'Tetap di Level Ini' : lives > 0 ? 'Lanjutkan' : 'Tutup'}
           </Button>
         </div>
       </DialogContent>
@@ -207,6 +265,19 @@ export default function PlayerMode() {
   // ── DESKTOP layout (lg+) ────────────────────────────────────────────────
   const desktopLayout = (
     <div className="hidden lg:block min-h-screen bg-gradient-to-br from-yellow-50 via-orange-50 to-pink-50 p-4">
+      {/* Test Mode Banner */}
+      {isTestMode && (
+        <div className="bg-gradient-to-r from-amber-400 to-orange-500 text-white px-4 py-2 rounded-xl mb-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <FlaskConical className="w-5 h-5" />
+            <span className="font-bold">Mode Test</span>
+            <span className="text-sm opacity-90">— Menguji level sebagai builder (skor tidak tersimpan)</span>
+          </div>
+          <Button size="sm" className="bg-white/20 hover:bg-white/30 text-white rounded-lg h-8 text-xs" onClick={() => navigate('/dashboard')}>
+            <LayoutDashboard className="h-3.5 w-3.5 mr-1" />Kembali ke Dashboard
+          </Button>
+        </div>
+      )}
       <div className="max-w-7xl mx-auto">
         <div className="mb-4 flex items-center justify-between">
           <motion.h1 initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}
@@ -214,12 +285,28 @@ export default function PlayerMode() {
             Mode Player
           </motion.h1>
           <div className="flex items-center gap-3">
+            {/* Lives & Stars HUD */}
+            <div className="flex items-center gap-3 bg-white rounded-2xl px-4 py-2 shadow border border-purple-100">
+              <div className="flex items-center gap-1">
+                {Array.from({ length: MAX_LIVES }, (_, i) => (
+                  <Heart key={i} className={`w-5 h-5 transition-all ${i < lives ? 'text-red-500 fill-red-500 scale-100' : 'text-gray-200 scale-75'}`} />
+                ))}
+              </div>
+              <div className="w-px h-5 bg-gray-200" />
+              <div className="flex items-center gap-1">
+                {Array.from({ length: MAX_STARS }, (_, i) => (
+                  <Star key={i} className={`w-5 h-5 transition-all ${i < stars ? 'text-yellow-400 fill-yellow-400 scale-100' : 'text-gray-200 scale-75'}`} />
+                ))}
+              </div>
+            </div>
             <span className="text-sm text-gray-500">{completedLevels.size}/{questions.length} selesai</span>
-            <Button className="bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-700 rounded-2xl" onClick={() => navigate('/levels')}>
-              Pilih Level
-            </Button>
-            <Button className="bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-700 rounded-2xl" onClick={() => navigate('/menu')}>
-              <Home className="mr-2 h-4 w-4" />Menu
+            {!isTestMode && (
+              <Button className="bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-700 rounded-2xl" onClick={() => navigate('/levels')}>
+                Pilih Level
+              </Button>
+            )}
+            <Button className="bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-700 rounded-2xl" onClick={() => navigate(backRoute)}>
+              {isTestMode ? <><LayoutDashboard className="mr-2 h-4 w-4" />Dashboard</> : <><Home className="mr-2 h-4 w-4" />Menu</>}
             </Button>
           </div>
         </div>
@@ -246,7 +333,7 @@ export default function PlayerMode() {
             {questions.length > 1 && (
               <div className="bg-white rounded-2xl p-4 shadow-lg border-2 border-pink-100 space-y-2">
                 <h3 className="text-sm mb-2 text-gray-700">Navigasi Level</h3>
-                <Button className="w-full rounded-xl" variant="outline" onClick={() => goToQuestion(currentIdx - 1)} disabled={currentIdx === 0}>← Sebelumnya</Button>
+                <Button className="w-full rounded-xl border-2 border-gray-300 bg-white text-gray-700 hover:bg-gray-50" variant="outline" onClick={() => goToQuestion(currentIdx - 1)} disabled={currentIdx === 0}>← Sebelumnya</Button>
                 <Button className={`w-full rounded-xl ${canGoNext ? 'bg-gradient-to-r from-green-500 to-green-600 text-white' : 'bg-gray-200 text-gray-500'}`}
                   onClick={() => goToQuestion(currentIdx + 1)} disabled={!canGoNext || isLast}>
                   {isLast ? '✓ Level Terakhir' : 'Berikutnya →'}
@@ -350,16 +437,41 @@ export default function PlayerMode() {
   // ── MOBILE layout (< lg) ────────────────────────────────────────────────
   const mobileLayout = (
     <div className="lg:hidden min-h-screen bg-gradient-to-br from-yellow-50 via-orange-50 to-pink-50">
+      {/* Test Mode Banner */}
+      {isTestMode && (
+        <div className="bg-gradient-to-r from-amber-400 to-orange-500 text-white px-3 py-2 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5">
+            <FlaskConical className="w-4 h-4" />
+            <span className="font-bold">Mode Test</span>
+            <span className="opacity-80">— Skor tidak tersimpan</span>
+          </div>
+          <button className="text-xs underline" onClick={() => navigate('/dashboard')}>Dashboard</button>
+        </div>
+      )}
       <div className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-gray-200 px-4 py-3">
         <div className="flex items-center justify-between gap-2 mb-2">
           <h1 className="text-xl bg-gradient-to-r from-purple-600 via-pink-600 to-orange-600 bg-clip-text text-transparent">Mode Player</h1>
-          <div className="flex gap-2 shrink-0">
-            <Button size="sm" className="rounded-xl border-2 border-gray-200 bg-white text-gray-700 text-xs px-2" onClick={() => navigate('/levels')}>
-              Level
-            </Button>
-            <Button size="sm" className="rounded-xl border-2 border-gray-200 bg-white text-gray-700" onClick={() => navigate('/menu')}>
-              <Home className="h-4 w-4" />
-            </Button>
+          <div className="flex items-center gap-2">
+            {/* Mini HUD */}
+            <div className="flex items-center gap-1 bg-white rounded-xl px-2 py-1 shadow-sm border border-purple-100">
+              {Array.from({ length: MAX_LIVES }, (_, i) => (
+                <Heart key={i} className={`w-3.5 h-3.5 ${i < lives ? 'text-red-500 fill-red-500' : 'text-gray-200'}`} />
+              ))}
+              <div className="w-px h-3 bg-gray-200 mx-0.5" />
+              {Array.from({ length: MAX_STARS }, (_, i) => (
+                <Star key={i} className={`w-3.5 h-3.5 ${i < stars ? 'text-yellow-400 fill-yellow-400' : 'text-gray-200'}`} />
+              ))}
+            </div>
+            <div className="flex gap-2 shrink-0">
+              {!isTestMode && (
+                <Button size="sm" className="rounded-xl border-2 border-gray-200 bg-white text-gray-700 text-xs px-2" onClick={() => navigate('/levels')}>
+                  Level
+                </Button>
+              )}
+              <Button size="sm" className="rounded-xl border-2 border-gray-200 bg-white text-gray-700" onClick={() => navigate(backRoute)}>
+                {isTestMode ? <LayoutDashboard className="h-4 w-4" /> : <Home className="h-4 w-4" />}
+              </Button>
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -430,7 +542,7 @@ export default function PlayerMode() {
 
         {questions.length > 1 && (
           <div className="flex gap-3 pb-2">
-            <Button className="flex-1 rounded-2xl h-11" variant="outline"
+            <Button className="flex-1 rounded-2xl h-11 border-2 border-gray-300 bg-white text-gray-700" variant="outline"
               onClick={() => goToQuestion(currentIdx - 1)} disabled={currentIdx === 0}>← Sebelumnya</Button>
             <Button className={`flex-1 rounded-2xl h-11 ${canGoNext ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white' : 'bg-gray-200 text-gray-400'}`}
               onClick={() => goToQuestion(currentIdx + 1)} disabled={!canGoNext || isLast}>

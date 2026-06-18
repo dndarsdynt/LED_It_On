@@ -1,18 +1,23 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '../components/ui/button';
-import { Home, Lock, CheckCircle, Play, Wrench } from 'lucide-react';
+import { Home, Lock, CheckCircle, Play, Wrench, Star, Trophy } from 'lucide-react';
 import { CircuitQuestion } from '../types/circuit';
 import { getQuestions } from '../utils/circuitStorage';
+import { useAuth } from '../context/AuthContext';
+import { getPlayerStats } from '../utils/playerStats';
 import { motion } from 'motion/react';
 
 export default function LevelSelect() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [questions, setQuestions] = useState<CircuitQuestion[]>([]);
+  const [playerStats, setPlayerStats] = useState(user ? getPlayerStats(user.id) : null);
 
   useEffect(() => {
     setQuestions(getQuestions());
-  }, []);
+    if (user) setPlayerStats(getPlayerStats(user.id));
+  }, [user]);
 
   if (questions.length === 0) {
     return (
@@ -48,7 +53,10 @@ export default function LevelSelect() {
             </h1>
             <p className="text-gray-500 mt-1">{questions.length} level tersedia</p>
           </motion.div>
-          <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}>
+          <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="flex gap-2">
+            <Button className="bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-700 rounded-2xl" onClick={() => navigate('/ranking')}>
+              <Trophy className="mr-2 h-4 w-4" />Ranking
+            </Button>
             <Button className="bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-700 rounded-2xl" onClick={() => navigate('/menu')}>
               <Home className="mr-2 h-4 w-4" />Menu
             </Button>
@@ -57,35 +65,58 @@ export default function LevelSelect() {
 
         {/* Level grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {questions.map((q, idx) => (
+          {questions.map((q, idx) => {
+            const lvl = playerStats?.levels.find(l => l.levelId === q.id);
+            const isCompleted = lvl?.completed === true;
+            // Level is unlocked if: it's the first level, OR the previous level is completed
+            const prevLvl = idx > 0 ? playerStats?.levels.find(l => l.levelId === questions[idx - 1].id) : null;
+            const isUnlocked = idx === 0 || prevLvl?.completed === true;
+
+            return (
             <motion.div
               key={q.id}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: idx * 0.05 }}
-              whileHover={{ scale: 1.02, y: -3 }}
-              whileTap={{ scale: 0.98 }}
+              whileHover={isUnlocked ? { scale: 1.02, y: -3 } : {}}
+              whileTap={isUnlocked ? { scale: 0.98 } : {}}
             >
               <div
-                className="bg-white rounded-2xl p-5 shadow-lg border-2 border-transparent hover:border-purple-300 cursor-pointer transition-all h-full flex flex-col"
-                onClick={() => navigate(`/player?level=${idx}`)}
+                className={`rounded-2xl p-5 shadow-lg border-2 transition-all h-full flex flex-col ${
+                  isUnlocked
+                    ? 'bg-white border-transparent hover:border-purple-300 cursor-pointer'
+                    : 'bg-gray-100 border-gray-200 cursor-not-allowed opacity-60'
+                }`}
+                onClick={() => isUnlocked && navigate(`/player?level=${idx}`)}
               >
                 {/* Level number badge */}
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs text-purple-600 bg-purple-50 px-3 py-1 rounded-full">
+                  <span className={`text-xs px-3 py-1 rounded-full ${
+                    isUnlocked ? 'text-purple-600 bg-purple-50' : 'text-gray-500 bg-gray-200'
+                  }`}>
                     Level {idx + 1}
                   </span>
-                  <CheckCircle className="w-5 h-5 text-gray-200" />
+                  {isCompleted ? (
+                    <div className="flex items-center gap-0.5">
+                      {[1, 2, 3].map(i => (
+                        <Star key={i} className={`w-3.5 h-3.5 ${i <= (lvl?.stars ?? 0) ? 'text-yellow-400 fill-yellow-400' : 'text-gray-200'}`} />
+                      ))}
+                    </div>
+                  ) : !isUnlocked ? (
+                    <Lock className="w-5 h-5 text-gray-400" />
+                  ) : (
+                    <CheckCircle className="w-5 h-5 text-gray-200" />
+                  )}
                 </div>
 
                 {/* Title */}
-                <h3 className="text-base text-gray-800 mb-2 line-clamp-1">
+                <h3 className={`text-base mb-2 line-clamp-1 ${isUnlocked ? 'text-gray-800' : 'text-gray-400'}`}>
                   {q.title || `Level ${idx + 1}`}
                 </h3>
 
                 {/* Question preview */}
-                <p className="text-sm text-gray-500 leading-relaxed flex-1 line-clamp-3 mb-4">
-                  {q.questionText}
+                <p className={`text-sm leading-relaxed flex-1 line-clamp-3 mb-4 ${isUnlocked ? 'text-gray-500' : 'text-gray-400'}`}>
+                  {isUnlocked ? q.questionText : 'Selesaikan level sebelumnya untuk membuka level ini.'}
                 </p>
 
                 {/* Stats */}
@@ -95,12 +126,19 @@ export default function LevelSelect() {
                   <span>{q.correctCircuit.wires.length} kabel</span>
                 </div>
 
-                <Button className="w-full bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 text-white rounded-xl h-10 text-sm">
-                  <Play className="mr-2 h-4 w-4" />Mulai Level
-                </Button>
+                {isUnlocked ? (
+                  <Button className="w-full bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 text-white rounded-xl h-10 text-sm">
+                    <Play className="mr-2 h-4 w-4" />{isCompleted ? 'Main Lagi' : 'Mulai Level'}
+                  </Button>
+                ) : (
+                  <Button className="w-full bg-gray-200 text-gray-400 rounded-xl h-10 text-sm" disabled>
+                    <Lock className="mr-2 h-4 w-4" />Terkunci
+                  </Button>
+                )}
               </div>
             </motion.div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
