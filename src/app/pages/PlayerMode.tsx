@@ -6,6 +6,7 @@ import CircuitCanvas from '../components/CircuitCanvas';
 import ComponentToolbar, { getNextCanvasPosition } from '../components/ComponentToolbar';
 import { CircuitComponent, Wire, ComponentType, CircuitQuestion } from '../types/circuit';
 import { getQuestions } from '../utils/circuitStorage';
+import { getCategoryById } from '../utils/categoryStorage';
 import { useAuth } from '../context/AuthContext';
 import { recordLevelStart, recordLevelComplete, recordWrongAnswer, MAX_LIVES, MAX_STARS } from '../utils/playerStats';
 import { toast } from 'sonner';
@@ -41,12 +42,14 @@ export default function PlayerMode() {
   const navigate = useNavigate();
   const { user, isBuilder } = useAuth();
   const [searchParams] = useSearchParams();
-  const startLevel = parseInt(searchParams.get('level') || '0', 10);
+  const levelParam = searchParams.get('level');
+  const categoryParam = searchParams.get('category');
+  const questionParam = searchParams.get('question');
   const isTestMode = searchParams.get('test') === 'true';
-  const backRoute = isTestMode ? '/dashboard' : '/menu';
+  const backRoute = isTestMode ? '/dashboard' : '/levels';
 
   const [questions, setQuestions] = useState<CircuitQuestion[]>([]);
-  const [currentIdx, setCurrentIdx] = useState(startLevel);
+  const [currentIdx, setCurrentIdx] = useState(0);
   const [currentQ, setCurrentQ] = useState<CircuitQuestion | null>(null);
   const [userComponents, setUserComponents] = useState<CircuitComponent[]>([]);
   const [userWires, setUserWires] = useState<Wire[]>([]);
@@ -59,15 +62,30 @@ export default function PlayerMode() {
   const [levelScore, setLevelScore] = useState(0);
 
   useEffect(() => {
-    const qs = getQuestions();
+    const allQ = getQuestions();
+    let qs: CircuitQuestion[] = allQ;
+    let startIdx = 0;
+
+    if (categoryParam) {
+      // Category mode: load questions for this category
+      const cat = getCategoryById(categoryParam);
+      if (cat) {
+        qs = cat.questionIds.map(qid => allQ.find(q => q.id === qid)).filter((q): q is CircuitQuestion => !!q);
+      }
+      if (questionParam) {
+        startIdx = Math.max(0, qs.findIndex(q => q.id === questionParam));
+      }
+    } else if (levelParam !== null) {
+      // Test mode: use level index directly
+      startIdx = Math.min(parseInt(levelParam, 10), Math.max(0, qs.length - 1));
+    }
+
     setQuestions(qs);
-    const idx = Math.min(startLevel, Math.max(0, qs.length - 1));
     if (qs.length > 0) {
-      setCurrentIdx(idx);
-      setCurrentQ(qs[idx]);
-      // Record level start (skip in test mode)
+      setCurrentIdx(startIdx);
+      setCurrentQ(qs[startIdx]);
       if (user && !isTestMode) {
-        recordLevelStart(user.id, user.username, user.displayName, qs[idx].id, qs[idx].title, idx);
+        recordLevelStart(user.id, user.username, user.displayName, qs[startIdx].id, qs[startIdx].title, startIdx);
       }
     }
   }, []);

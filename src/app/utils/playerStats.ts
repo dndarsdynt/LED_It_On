@@ -261,3 +261,23 @@ export function getGlobalStats(): GlobalStats {
     playerRankings,
   };
 }
+
+export function isCategoryCompleted(userId: string, questionIds: string[]): boolean {
+  if (questionIds.length === 0) return false;
+  const stats = getPlayerStats(userId);
+  if (!stats) return false;
+  return questionIds.every(qid => {
+    const lvl = stats.levels.find(l => l.levelId === qid);
+    return lvl?.completed === true;
+  });
+}
+
+export function getCategoryProgress(userId: string, questionIds: string[]): { completed: number; total: number } {
+  const stats = getPlayerStats(userId);
+  if (!stats || questionIds.length === 0) return { completed: 0, total: questionIds.length };
+  const completed = questionIds.filter(qid => {
+    const lvl = stats.levels.find(l => l.levelId === qid);
+    return lvl?.completed === true;
+  }).length;
+  return { completed, total: questionIds.length };
+}

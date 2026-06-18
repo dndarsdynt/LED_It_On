@@ -9,6 +9,7 @@ import CircuitCanvas from '../components/CircuitCanvas';
 import ComponentToolbar, { getNextCanvasPosition } from '../components/ComponentToolbar';
 import { CircuitComponent, Wire, ComponentType } from '../types/circuit';
 import { saveQuestion, getQuestionById, getQuestions } from '../utils/circuitStorage';
+import { addQuestionToCategory } from '../utils/categoryStorage';
 import { toast } from 'sonner';
 import { motion } from 'motion/react';
 
@@ -33,6 +34,7 @@ export default function BuilderMode() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const editId = searchParams.get('edit');
+  const categoryId = searchParams.get('categoryId');
 
   const [questionTitle, setQuestionTitle] = useState('');
   const [questionText, setQuestionText] = useState('');
@@ -95,11 +97,16 @@ export default function BuilderMode() {
     if (!questionTitle.trim()) { toast.error('Masukkan judul soal'); return; }
     if (!questionText.trim()) { toast.error('Masukkan teks soal'); return; }
     if (components.length === 0) { toast.error('Tambahkan minimal satu komponen'); return; }
+    const id = editingId || `circuit-${Date.now()}`;
     saveQuestion({
-      id: editingId || `circuit-${Date.now()}`,
+      id,
       title: questionTitle, questionText,
       correctCircuit: { components, wires },
+      categoryId: categoryId || undefined,
     });
+    if (!editingId && categoryId) {
+      addQuestionToCategory(categoryId, id);
+    }
     toast.success(editingId ? 'Soal berhasil diperbarui!' : 'Soal berhasil disimpan!');
     navigate('/dashboard');
   };

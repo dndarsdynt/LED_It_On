@@ -116,6 +116,11 @@ export function getAllPlayers(): User[] {
   return getUsers().map(({ password: _, ...u }) => u);
 }
 
+export function getAllUsersFull(): StoredUser[] {
+  seedUsers();
+  return getUsers();
+}
+
 export function deleteUser(id: string): void {
   const users = getUsers().filter(u => u.id !== id);
   saveUsers(users);

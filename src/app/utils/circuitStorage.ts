@@ -1,4 +1,5 @@
 import { CircuitQuestion } from '../types/circuit';
+import { getCategories, getCategoryById } from './categoryStorage';
 
 const STORAGE_KEY = 'circuit_questions';
 const SEEDED_KEY = 'circuit_seeded_v2';
@@ -104,4 +105,25 @@ export function deleteQuestion(id: string): void {
 
 export function getQuestionById(id: string): CircuitQuestion | undefined {
   return getQuestions().find(q => q.id === id);
+}
+
+export function getQuestionsByCategory(categoryId: string): CircuitQuestion[] {
+  const all = getQuestions();
+  const cat = getCategoryById(categoryId);
+  if (!cat) return [];
+  return cat.questionIds
+    .map((qid: string) => all.find(q => q.id === qid))
+    .filter((q: CircuitQuestion | undefined): q is CircuitQuestion => q !== undefined);
+}
+
+export function getUnassignedQuestions(): CircuitQuestion[] {
+  const all = getQuestions();
+  const categories = getCategories();
+  const assignedIds = new Set<string>();
+  for (const cat of categories) {
+    for (const qid of cat.questionIds) {
+      assignedIds.add(qid);
+    }
+  }
+  return all.filter(q => !assignedIds.has(q.id));
 }

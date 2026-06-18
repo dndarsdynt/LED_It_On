@@ -3,10 +3,10 @@ export type ComponentType = 'switch' | 'and' | 'or' | 'not' | 'xor' | 'led';
 export interface CircuitComponent {
   id: string;
   type: ComponentType;
-  label?: string; // User-defined label like "A", "B", "Output"
+  label?: string;
   x: number;
   y: number;
-  state?: boolean; // For switches and LEDs
+  state?: boolean;
 }
 
 export interface Wire {
@@ -25,4 +25,20 @@ export interface CircuitQuestion {
   title: string;
   questionText: string;
   correctCircuit: Circuit;
+  categoryId?: string;
+}
+
+export interface Material {
+  id: string;
+  title: string;
+  content: string;
+  order: number;
+}
+
+export interface LevelCategory {
+  id: string;
+  name: string;
+  description: string;
+  order: number;
+  questionIds: string[];
 }

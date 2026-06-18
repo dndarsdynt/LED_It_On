@@ -4,7 +4,7 @@ import { User, getSession, login as authLogin, logout as authLogout, register as
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
-  login: (username: string, password: string) => boolean;
+  login: (username: string, password: string) => User | null;
   register: (username: string, password: string, email: string, displayName: string) => string | null;
   logout: () => void;
   isBuilder: boolean;
@@ -13,7 +13,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
   user: null,
   isLoading: true,
-  login: () => false,
+  login: () => null,
   register: () => 'Not initialized',
   logout: () => {},
   isBuilder: false,
@@ -29,13 +29,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(false);
   }, []);
 
-  const login = useCallback((username: string, password: string): boolean => {
+  const login = useCallback((username: string, password: string): User | null => {
     const u = authLogin(username, password);
     if (u) {
       setUser(u);
-      return true;
+      return u;
     }
-    return false;
+    return null;
   }, []);
 
   const register = useCallback((username: string, password: string, email: string, displayName: string): string | null => {
